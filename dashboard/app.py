@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import joblib
 
 # ---------------------------------------------------------
 # PAGE CONFIGURATION
@@ -13,85 +14,11 @@ st.set_page_config(
 )
 
 # ---------------------------------------------------------
-# SESSION STATE
+# LOAD AI MODEL
 # ---------------------------------------------------------
 
-if "stage" not in st.session_state:
-    st.session_state.stage = 0
-
-# ---------------------------------------------------------
-# DEMO DATA
-# ---------------------------------------------------------
-
-stages = [
-    {
-        "name": "NORMAL",
-        "machine": "RUNNING",
-        "temperature": 180.0,
-        "pressure": 5.0,
-        "vibration": 0.20,
-        "speed": 100,
-        "cycle": 8.0,
-        "risk": 4,
-        "drift": "NO DRIFT",
-        "status": "NORMAL",
-        "recommendation": "Machine operating within normal conditions."
-    },
-    {
-        "name": "EARLY DRIFT",
-        "machine": "RUNNING",
-        "temperature": 184.0,
-        "pressure": 4.9,
-        "vibration": 0.30,
-        "speed": 104,
-        "cycle": 8.5,
-        "risk": 18,
-        "drift": "DRIFT DETECTED",
-        "status": "WARNING",
-        "recommendation": "Early process drift detected. Monitor machine parameters."
-    },
-    {
-        "name": "PROCESS DRIFT",
-        "machine": "RUNNING",
-        "temperature": 190.0,
-        "pressure": 4.6,
-        "vibration": 0.45,
-        "speed": 108,
-        "cycle": 9.2,
-        "risk": 48,
-        "drift": "DRIFT DETECTED",
-        "status": "WARNING",
-        "recommendation": "Inspect temperature, pressure and vibration."
-    },
-    {
-        "name": "HIGH RISK",
-        "machine": "ATTENTION",
-        "temperature": 196.0,
-        "pressure": 4.3,
-        "vibration": 0.70,
-        "speed": 114,
-        "cycle": 10.5,
-        "risk": 82,
-        "drift": "DRIFT DETECTED",
-        "status": "HIGH RISK",
-        "recommendation": "Immediate machine inspection recommended."
-    },
-    {
-        "name": "CORRECTED",
-        "machine": "RUNNING",
-        "temperature": 181.0,
-        "pressure": 5.0,
-        "vibration": 0.21,
-        "speed": 100,
-        "cycle": 8.1,
-        "risk": 6,
-        "drift": "NO DRIFT",
-        "status": "NORMAL",
-        "recommendation": "Machine corrected. Process has returned to stable conditions."
-    }
-]
-
-current = stages[st.session_state.stage]
+MODEL_PATH = "models/model.pkl"
+model = joblib.load(MODEL_PATH)
 
 # ---------------------------------------------------------
 # CUSTOM CSS
@@ -161,17 +88,6 @@ st.markdown("""
     margin-bottom: 10px;
 }
 
-.parameter-name {
-    color: #94a3b8;
-    font-size: 14px;
-}
-
-.parameter-value {
-    color: #f8fafc;
-    font-size: 24px;
-    font-weight: 700;
-}
-
 .ai-box {
     background: #111c32;
     border: 1px solid #263653;
@@ -205,27 +121,54 @@ st.markdown(
 )
 
 # ---------------------------------------------------------
-# SIDEBAR
+# SIDEBAR - MACHINE CONTROL
 # ---------------------------------------------------------
 
 with st.sidebar:
 
     st.markdown("## ⚙️ Control Panel")
 
-    st.write("### Demo Controls")
+    st.write("### Machine Parameters")
 
-    if st.button("▶ Start Normal Production", use_container_width=True):
-        st.session_state.stage = 0
-        st.rerun()
+    temperature = st.slider(
+        "🌡 Temperature (°C)",
+        min_value=170.0,
+        max_value=205.0,
+        value=180.0,
+        step=0.5
+    )
 
-    if st.button("⚠ Simulate Process Drift", use_container_width=True):
-        if st.session_state.stage < 3:
-            st.session_state.stage += 1
-        st.rerun()
+    pressure = st.slider(
+        "💨 Pressure (bar)",
+        min_value=4.0,
+        max_value=5.5,
+        value=5.0,
+        step=0.05
+    )
 
-    if st.button("🔧 Correct Machine", use_container_width=True):
-        st.session_state.stage = 4
-        st.rerun()
+    vibration = st.slider(
+        "〰 Vibration",
+        min_value=0.10,
+        max_value=0.80,
+        value=0.20,
+        step=0.01
+    )
+
+    speed = st.slider(
+        "⚡ Machine Speed (RPM)",
+        min_value=90.0,
+        max_value=120.0,
+        value=100.0,
+        step=1.0
+    )
+
+    cycle_time = st.slider(
+        "⏱ Cycle Time (sec)",
+        min_value=7.0,
+        max_value=11.0,
+        value=8.0,
+        step=0.1
+    )
 
     st.divider()
 
@@ -234,7 +177,50 @@ with st.sidebar:
     st.write("**Machine:** PET Bottle Line 01")
     st.write("**Batch:** BATCH-2026-091")
     st.write("**Mode:** AI Monitoring")
-    st.write("**Data Source:** Live Sensor Stream")
+    st.write("**Data Source:** Simulated Live Sensor Stream")
+
+# ---------------------------------------------------------
+# AI PREDICTION
+# ---------------------------------------------------------
+
+input_data = pd.DataFrame([{
+    "temperature": temperature,
+    "pressure": pressure,
+    "vibration": vibration,
+    "speed": speed,
+    "cycle_time": cycle_time
+}])
+
+defect_probability = model.predict_proba(input_data)[0][1]
+ai_risk = round(defect_probability * 100, 1)
+
+# ---------------------------------------------------------
+# AI STATUS
+# ---------------------------------------------------------
+
+if ai_risk < 30:
+
+    ai_status = "NORMAL"
+    ai_drift = "NO DRIFT"
+    ai_recommendation = (
+        "Machine operating within normal conditions."
+    )
+
+elif ai_risk < 70:
+
+    ai_status = "WARNING"
+    ai_drift = "DRIFT DETECTED"
+    ai_recommendation = (
+        "Process drift detected. Inspect machine parameters."
+    )
+
+else:
+
+    ai_status = "HIGH RISK"
+    ai_drift = "DRIFT DETECTED"
+    ai_recommendation = (
+        "Immediate machine inspection recommended."
+    )
 
 # ---------------------------------------------------------
 # TOP STATUS CARDS
@@ -244,38 +230,48 @@ col1, col2, col3, col4 = st.columns(4)
 
 # Machine Status
 with col1:
-    machine_icon = "🟢" if current["machine"] == "RUNNING" else "🟠"
+
+    if ai_status == "HIGH RISK":
+        machine_icon = "🟠"
+        machine_text = "ATTENTION"
+    else:
+        machine_icon = "🟢"
+        machine_text = "RUNNING"
 
     st.markdown(f"""
     <div class="metric-card">
         <div class="metric-label">MACHINE STATUS</div>
-        <div class="metric-value">{machine_icon} {current["machine"]}</div>
+        <div class="metric-value">
+            {machine_icon} {machine_text}
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
 # Defect Risk
 with col2:
 
-    if current["risk"] < 30:
+    if ai_risk < 30:
         risk_icon = "🟢"
-    elif current["risk"] < 70:
+    elif ai_risk < 70:
         risk_icon = "🟡"
     else:
         risk_icon = "🔴"
 
     st.markdown(f"""
     <div class="metric-card">
-        <div class="metric-label">DEFECT RISK</div>
-        <div class="metric-value">{risk_icon} {current["risk"]}%</div>
+        <div class="metric-label">AI DEFECT RISK</div>
+        <div class="metric-value">
+            {risk_icon} {ai_risk}%
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
 # Process Status
 with col3:
 
-    if current["status"] == "NORMAL":
+    if ai_status == "NORMAL":
         status_icon = "🟢"
-    elif current["status"] == "WARNING":
+    elif ai_status == "WARNING":
         status_icon = "🟡"
     else:
         status_icon = "🔴"
@@ -283,40 +279,31 @@ with col3:
     st.markdown(f"""
     <div class="metric-card">
         <div class="metric-label">PROCESS STATUS</div>
-        <div class="metric-value">{status_icon} {current["status"]}</div>
+        <div class="metric-value">
+            {status_icon} {ai_status}
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
-# Drift
+# Drift Detection
 with col4:
 
-    drift_icon = "🟢" if current["drift"] == "NO DRIFT" else "🔴"
+    drift_icon = "🟢" if ai_drift == "NO DRIFT" else "🔴"
 
     st.markdown(f"""
     <div class="metric-card">
         <div class="metric-label">DRIFT DETECTION</div>
-        <div class="metric-value">{drift_icon} {current["drift"]}</div>
+        <div class="metric-value">
+            {drift_icon} {ai_drift}
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
 # ---------------------------------------------------------
-# CURRENT PROCESS STAGE
+# LIVE MACHINE PARAMETERS
 # ---------------------------------------------------------
 
 st.markdown("<br>", unsafe_allow_html=True)
-
-st.markdown(
-    f'<div class="section-title">🔄 Current Process Stage: {current["name"]}</div>',
-    unsafe_allow_html=True
-)
-
-progress_value = (st.session_state.stage + 1) / len(stages)
-
-st.progress(progress_value)
-
-# ---------------------------------------------------------
-# LIVE PARAMETERS
-# ---------------------------------------------------------
 
 st.markdown(
     '<div class="section-title">📡 Live Machine Parameters</div>',
@@ -329,7 +316,7 @@ with p1:
     st.markdown(f"""
     <div class="parameter-card">
         <div class="parameter-name">🌡 Temperature</div>
-        <div class="parameter-value">{current["temperature"]} °C</div>
+        <div class="parameter-value">{temperature} °C</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -337,7 +324,7 @@ with p2:
     st.markdown(f"""
     <div class="parameter-card">
         <div class="parameter-name">💨 Pressure</div>
-        <div class="parameter-value">{current["pressure"]} bar</div>
+        <div class="parameter-value">{pressure} bar</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -345,7 +332,7 @@ with p3:
     st.markdown(f"""
     <div class="parameter-card">
         <div class="parameter-name">〰 Vibration</div>
-        <div class="parameter-value">{current["vibration"]}</div>
+        <div class="parameter-value">{vibration}</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -353,7 +340,7 @@ with p4:
     st.markdown(f"""
     <div class="parameter-card">
         <div class="parameter-name">⚡ Machine Speed</div>
-        <div class="parameter-value">{current["speed"]} RPM</div>
+        <div class="parameter-value">{speed} RPM</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -361,19 +348,18 @@ with p5:
     st.markdown(f"""
     <div class="parameter-card">
         <div class="parameter-name">⏱ Cycle Time</div>
-        <div class="parameter-value">{current["cycle"]} sec</div>
+        <div class="parameter-value">{cycle_time} sec</div>
     </div>
     """, unsafe_allow_html=True)
 
 # ---------------------------------------------------------
-# AI ANALYSIS + RISK
+# AI ANALYSIS
 # ---------------------------------------------------------
 
 st.markdown("<br>", unsafe_allow_html=True)
 
 left, right = st.columns([1.2, 1])
 
-# AI Prediction
 with left:
 
     st.markdown(
@@ -387,8 +373,9 @@ with left:
     <h3 style="color:#38bdf8;">AI Analysis</h3>
 
     <p style="color:#cbd5e1;font-size:17px;">
-    The AI continuously evaluates machine parameters to identify
-    abnormal process behaviour before product defects occur.
+    The Random Forest AI model evaluates multiple machine
+    parameters together to estimate the probability of a
+    defective product.
     </p>
 
     <hr>
@@ -396,18 +383,25 @@ with left:
     <p style="color:#94a3b8;">Predicted Defect Risk</p>
 
     <h1 style="color:white;font-size:42px;">
-    {current["risk"]}%
+    {ai_risk}%
     </h1>
 
     <p style="color:#cbd5e1;">
+    <b>Status:</b> {ai_status}
+    </p>
+
+    <p style="color:#cbd5e1;">
     <b>Recommendation:</b><br>
-    {current["recommendation"]}
+    {ai_recommendation}
     </p>
 
     </div>
     """, unsafe_allow_html=True)
 
-# Risk meter
+# ---------------------------------------------------------
+# RISK ASSESSMENT
+# ---------------------------------------------------------
+
 with right:
 
     st.markdown(
@@ -416,57 +410,61 @@ with right:
     )
 
     st.metric(
-        "Current Defect Risk",
-        f"{current['risk']}%",
-        delta=f"{current['risk'] - stages[0]['risk']}% from normal"
+        "Current AI Defect Risk",
+        f"{ai_risk}%"
     )
 
-    st.progress(current["risk"] / 100)
+    st.progress(ai_risk / 100)
 
-    if current["risk"] < 30:
+    if ai_risk < 30:
         st.success("LOW RISK — Process is stable.")
 
-    elif current["risk"] < 70:
-        st.warning("MEDIUM RISK — Process drift requires attention.")
+    elif ai_risk < 70:
+        st.warning(
+            "MEDIUM RISK — Process drift requires attention."
+        )
 
     else:
-        st.error("HIGH RISK — Immediate intervention recommended.")
+        st.error(
+            "HIGH RISK — Immediate intervention recommended."
+        )
 
 # ---------------------------------------------------------
-# PROCESS TREND
+# PARAMETER SUMMARY
 # ---------------------------------------------------------
 
 st.markdown("<br>", unsafe_allow_html=True)
 
 st.markdown(
-    '<div class="section-title">📈 Process Health Trend</div>',
+    '<div class="section-title">📋 AI Input Summary</div>',
     unsafe_allow_html=True
 )
 
-trend_data = pd.DataFrame({
-    "Stage": [
-        "Normal",
-        "Early Drift",
-        "Process Drift",
-        "High Risk",
-        "Corrected"
+summary = pd.DataFrame({
+    "Parameter": [
+        "Temperature",
+        "Pressure",
+        "Vibration",
+        "Machine Speed",
+        "Cycle Time"
     ],
-    "Defect Risk (%)": [
-        4,
-        18,
-        48,
-        82,
-        6
+    "Current Value": [
+        f"{temperature} °C",
+        f"{pressure} bar",
+        f"{vibration}",
+        f"{speed} RPM",
+        f"{cycle_time} sec"
     ]
 })
 
-st.line_chart(
-    trend_data.set_index("Stage"),
-    height=300
+st.dataframe(
+    summary,
+    use_container_width=True,
+    hide_index=True
 )
 
 # ---------------------------------------------------------
-# EXPLANATION
+# HOW THE SYSTEM WORKS
 # ---------------------------------------------------------
 
 st.markdown("<br>", unsafe_allow_html=True)
@@ -486,12 +484,13 @@ Traditional Quality Control:
 
 Our Predictive Quality System:
 
-<b>Monitor → Detect Drift → Predict Defect → Alert → Correct → Prevent</b>
+<b>Monitor → Analyze Parameters → Predict Defect Risk → Alert → Correct</b>
 
 <br><br>
 
-The key advantage is that the system identifies abnormal machine
-conditions <b>before a large batch becomes defective</b>.
+The AI model analyzes multiple machine parameters together
+and identifies conditions associated with a higher probability
+of defective production.
 
 </div>
 """, unsafe_allow_html=True)
