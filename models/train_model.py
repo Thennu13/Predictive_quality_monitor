@@ -6,7 +6,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, classification_report
 
 # Load dataset
-data = pd.read_csv("../data/manufacturing_data.csv")
+data = pd.read_csv("data/production_data.csv")
 
 # Features used by AI
 features = [
@@ -53,6 +53,6 @@ print("\nClassification Report:")
 print(classification_report(y_test, predictions))
 
 # Save model
-joblib.dump(model, "model.pkl")
+joblib.dump(model, "models/model.pkl")
 
-print("\nAI model saved successfully as model.pkl")
+print("\nAI model saved successfully as models/model.pkl")
